@@ -1,0 +1,36 @@
+name: Package offline Wav2Vec2 CTC model for English AI Tutor
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/prepare-ctc-model.yml'
+permissions:
+  contents: write
+jobs:
+  prepare-model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch verified public English CTC ONNX model
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 8 --retry-delay 6 --connect-timeout 25 --max-time 1500 \
+            'https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx?download=true' \
+            -o wav2vec2-english-ctc-int8-v1.onnx
+          printf '%s  %s\n' 'cd5040c147381580ed73258143dd8e0c28e800a09e74ee42ee2b3e8cb4d760a3' 'wav2vec2-english-ctc-int8-v1.onnx' | sha256sum -c -
+          test "$(stat -c%s wav2vec2-english-ctc-int8-v1.onnx)" -gt 90000000
+      - name: Publish reusable binary release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG='english-ai-tutor-ctc-wav2vec2-v1'
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title 'English AI Tutor offline English CTC model' \
+              --notes 'Public MIT-licensed Wav2Vec2 960h ONNX quantized model, verified SHA-256. English AI Tutor loads this model locally. No audio or film is uploaded.' \
+              --latest=false
+          fi
+          gh release upload "$TAG" wav2vec2-english-ctc-int8-v1.onnx \
+            --repo "$GITHUB_REPOSITORY" --clobber
